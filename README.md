@@ -16,7 +16,7 @@ Click the eye, pick a time, confirm with **Touch ID** (or your password), close 
   - OwlEye quits, crashes or is force-quit
   - the charger is unplugged (on by default)
   - on battery, the charge drops below 20% (on by default; only applies when "Stop if unplugged" is off)
-  - the watchdog itself is interrupted or terminated (a signal trap restores sleep)
+  - the watchdog gets a HUP, INT or TERM signal (a trap restores sleep). A SIGKILL cannot be trapped; in that case OwlEye restores sleep the next time it launches
 
   If sleep is still off when OwlEye launches, it asks to restore it.
 - **Dark when closed.** When the lid closes, the watchdog runs `pmset displaysleepnow`, so the screen and keyboard light go off while the Mac keeps working.
