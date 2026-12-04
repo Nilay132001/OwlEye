@@ -8,14 +8,15 @@ Click the eye, pick a time, confirm with **Touch ID** (or your password), close 
 
 ## Built to be trusted
 
-- **Lives only on your Mac.** No account, no network calls, no analytics, no updater. About 350 lines of Swift and shell you can read in ten minutes.
+- **Lives only on your Mac.** No account, no network calls, no analytics, no updater. About 450 lines of Swift and shell you can read in ten minutes.
 - **No passwordless sudo.** OwlEye never edits `/etc/sudoers` and installs no root helper or launch daemon. Every session asks again: Touch ID, or your password if Touch ID is not available or you cancel it.
 - **Sleep always comes back.** The root part is a short shell loop (see [`Watchdog.swift`](Sources/OwlEye/Watchdog.swift)) that turns normal sleep back on when:
   - the timer ends
   - you press **Stop**
   - OwlEye quits, crashes or is force-quit
   - the charger is unplugged (on by default)
-  - on battery, the charge drops below 20% (optional)
+  - on battery, the charge drops below 20% (on by default; only applies when "Stop if unplugged" is off)
+  - the watchdog itself is interrupted or terminated (a signal trap restores sleep)
 
   If sleep is still off when OwlEye launches, it asks to restore it.
 - **Dark when closed.** When the lid closes, the watchdog runs `pmset displaysleepnow`, so the screen and keyboard light go off while the Mac keeps working.
@@ -43,6 +44,17 @@ This also lets you use your fingerprint for `sudo` in Terminal. It survives macO
 
 ## How it works
 
+```mermaid
+flowchart LR
+    A[Menu bar: pick a time] --> B[sudo -k: Touch ID]
+    B -- cancelled or unavailable --> C[sudo -k -A: password dialog]
+    B --> D[Root watchdog shell loop]
+    C --> D
+    D --> E[pmset -a disablesleep 1]
+    D -- every 1s / 5s checks --> F{Stop condition?}
+    F -- timer, Stop file, app gone, unplugged, low battery, signal --> G[pmset -a disablesleep 0]
+```
+
 `pmset -a disablesleep 1` is the only macOS setting that keeps a laptop awake with the lid shut (`caffeinate` cannot). When you start a session, OwlEye runs
 
 ```
@@ -63,9 +75,13 @@ Check the state yourself at any time:
 pmset -g | grep SleepDisabled   # "1" during a session, absent otherwise
 ```
 
-## Build and install
+## Requirements
 
-Needs macOS 14+ and Swift 6 (the Xcode Command Line Tools are enough).
+- macOS 14 or later (`LSMinimumSystemVersion` in `Info.plist`, `.macOS(.v14)` in `Package.swift`)
+- Swift 6 toolchain (`swift-tools-version:6.0`); the Xcode Command Line Tools are enough, full Xcode is not needed
+- A Mac with Touch ID is optional; without it you get a password dialog
+
+## Build and install
 
 ```sh
 ./build.sh            # builds build.noindex/OwlEye.app (hidden from Spotlight)
@@ -76,8 +92,19 @@ Open the copy in `~/Applications`. Diagnostics go to `/var/log/OwlEye.log`.
 
 The app is ad-hoc signed, so the first time you open it macOS may ask you to confirm in **System Settings → Privacy & Security → Open Anyway**.
 
+## Uninstall
+
+1. Stop any running session and quit OwlEye from its menu.
+2. Delete `~/Applications/OwlEye.app`.
+3. Optionally remove `~/Library/Application Support/OwlEye/` and the log: `sudo rm /var/log/OwlEye.log`.
+4. If you turned on Touch ID for sudo only for OwlEye: `sudo rm /etc/pam.d/sudo_local`.
+
+Check that sleep is back to normal with `pmset -g | grep SleepDisabled` (no output means normal).
+
+## Development
+
 The icon is drawn in code: `./tools/make-icon.sh` regenerates `Resources/AppIcon.icns`.
 
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
